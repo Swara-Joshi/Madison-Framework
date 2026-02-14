@@ -1,0 +1,192 @@
+{
+  "name": "Competitive Brand Intelligence Madison Framework",
+  "nodes": [
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        -432,
+        176
+      ],
+      "id": "9fca59dc-af2b-4486-9c8a-c96bff370636",
+      "name": "When clicking ‘Execute workflow’"
+    },
+    {
+      "parameters": {
+        "url": "https://huggingface.co/api/datasets/RafaM97/marketing_social_media/parquet/default/train",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.3,
+      "position": [
+        -128,
+        176
+      ],
+      "id": "a976050a-e0e4-4496-8438-159ddb309e53",
+      "name": "HTTP Request"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Combine ALL items from all sources into a single array\nconst allItems = [];\n\n// Process each input item\nfor (const item of $input.all()) {\n  try {\n    const data = item.json;\n    \n    console.log('Processing item, keys:', Object.keys(data));\n    \n    // Handle RSS XML in \"data\" field (Altitude Branding)\n    if (data.data && typeof data.data === 'string') {\n      const xmlString = data.data;\n      \n      if (xmlString.includes('<rss') || xmlString.includes('<?xml')) {\n        const itemMatches = xmlString.match(/<item>([\\s\\S]*?)<\\/item>/g) || [];\n        \n        itemMatches.forEach((itemXml) => {\n          try {\n            let title = '';\n            const titleCDATA = itemXml.match(/<title><!\\[CDATA\\[(.*?)\\]\\]><\\/title>/);\n            const titlePlain = itemXml.match(/<title>(.*?)<\\/title>/);\n            if (titleCDATA) title = titleCDATA[1];\n            else if (titlePlain) title = titlePlain[1].replace(/<!\\[CDATA\\[|\\]\\]>/g, '');\n            \n            let description = '';\n            const descCDATA = itemXml.match(/<description><!\\[CDATA\\[(.*?)\\]\\]><\\/description>/);\n            const descPlain = itemXml.match(/<description>(.*?)<\\/description>/);\n            if (descCDATA) description = descCDATA[1];\n            else if (descPlain) description = descPlain[1].replace(/<!\\[CDATA\\[|\\]\\]>/g, '');\n            \n            const linkMatch = itemXml.match(/<link>(.*?)<\\/link>/);\n            const link = linkMatch ? linkMatch[1].trim() : '';\n            \n            const dateMatch = itemXml.match(/<pubDate>(.*?)<\\/pubDate>/);\n            const pubDate = dateMatch ? dateMatch[1].trim() : '';\n            \n            const cleanDesc = description\n              .replace(/<[^>]*>/g, '')\n              .replace(/\\[&#8230;\\]/g, '')\n              .replace(/&[#\\w]+;/g, ' ')\n              .replace(/\\s+/g, ' ')\n              .trim();\n            \n            if (title && cleanDesc.length > 30) {\n              allItems.push({\n                source: 'Altitude Branding RSS',\n                title: title.trim(),\n                content: cleanDesc.substring(0, 500),\n                url: link,\n                date: pubDate || new Date().toISOString(),\n                type: 'blog_post'\n              });\n            }\n          } catch (err) {\n            console.error('Error parsing RSS item:', err.message);\n          }\n        });\n      }\n    }\n    \n    // Handle NewsAPI JSON data\n    else if (data.articles && Array.isArray(data.articles)) {\n      data.articles.forEach((article) => {\n        const cleanText = (article.description || article.content || '')\n          .replace(/<[^>]*>/g, '')\n          .replace(/\\s+/g, ' ')\n          .trim();\n        \n        if (cleanText.length > 50) {\n          allItems.push({\n            source: 'NewsAPI',\n            title: article.title || 'Untitled',\n            content: cleanText.substring(0, 500),\n            url: article.url || '',\n            date: article.publishedAt || new Date().toISOString(),\n            type: 'news_article'\n          });\n        }\n      });\n    }\n    \n    // Handle HuggingFace Parquet URL\n    else if (typeof data === 'string' && data.includes('parquet')) {\n      allItems.push({\n        source: 'HuggingFace Marketing Dataset',\n        title: 'Marketing Social Media Dataset (689 records)',\n        content: 'Dataset reference containing marketing campaign examples across industries',\n        url: data,\n        date: new Date().toISOString(),\n        type: 'dataset_reference'\n      });\n    }\n    \n  } catch (error) {\n    console.error('Error processing item:', error.message);\n  }\n}\n\n// Add summary\nconst summary = {\n  summary: true,\n  total_records: allItems.length,\n  by_source: {\n    'Altitude Branding RSS': allItems.filter(i => i.source === 'Altitude Branding RSS').length,\n    'NewsAPI': allItems.filter(i => i.source === 'NewsAPI').length,\n    'HuggingFace Dataset': allItems.filter(i => i.source === 'HuggingFace Marketing Dataset').length\n  },\n  sources_summary: {\n    rss_posts: allItems.filter(i => i.type === 'blog_post').length,\n    news_articles: allItems.filter(i => i.type === 'news_article').length,\n    dataset_references: allItems.filter(i => i.type === 'dataset_reference').length\n  },\n  collection_date: new Date().toISOString()\n};\n\n// Return everything as ONE array with ONE item containing all data\nreturn [{\n  json: {\n    data: [...allItems, summary]\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        336,
+        176
+      ],
+      "id": "20aad730-ca78-4692-a358-9dcfc2d8d410",
+      "name": "Code in JavaScript",
+      "executeOnce": false
+    },
+    {
+      "parameters": {
+        "url": "https://newsapi.org/v2/everything?q=branding+marketing&language=en&pageSize=50&apiKey=9a29061f7789440ba0322c4bfff9c5c9",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.3,
+      "position": [
+        -128,
+        384
+      ],
+      "id": "56f0bd21-274e-4ccb-bffd-5559de559ccc",
+      "name": "HTTP Request1"
+    },
+    {
+      "parameters": {
+        "url": "https://altitudebranding.com/feed/",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.3,
+      "position": [
+        -128,
+        -16
+      ],
+      "id": "fda26273-fe47-47bb-9211-e8caea42ef74",
+      "name": "HTTP Request2"
+    },
+    {
+      "parameters": {
+        "operation": "toJson",
+        "options": {
+          "fileName": "competitive_brand_data.json"
+        }
+      },
+      "type": "n8n-nodes-base.convertToFile",
+      "typeVersion": 1.1,
+      "position": [
+        496,
+        176
+      ],
+      "id": "e9682dab-6a4b-40d9-bb62-09da841fd513",
+      "name": "Convert to File",
+      "executeOnce": false
+    },
+    {
+      "parameters": {
+        "numberInputs": 3
+      },
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3.2,
+      "position": [
+        128,
+        160
+      ],
+      "id": "c7b414b5-bc7f-402c-9967-eeb71c6ba241",
+      "name": "Merge"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "HTTP Request": {
+      "main": [
+        [
+          {
+            "node": "Merge",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "Code in JavaScript": {
+      "main": [
+        [
+          {
+            "node": "Convert to File",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "When clicking ‘Execute workflow’": {
+      "main": [
+        [
+          {
+            "node": "HTTP Request2",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "HTTP Request",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "HTTP Request1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP Request2": {
+      "main": [
+        [
+          {
+            "node": "Merge",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP Request1": {
+      "main": [
+        [
+          {
+            "node": "Merge",
+            "type": "main",
+            "index": 2
+          }
+        ]
+      ]
+    },
+    "Merge": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": false
+  },
+  "versionId": "499799f7-aeed-4620-b0c3-5de40eabfeb3",
+  "meta": {
+    "instanceId": "e20e87e4a2e8ed20858fae5462b5609be691d003fd86bf0349e8bf29221b817e"
+  },
+  "id": "oC4oKrIlo_5iaCRs9TIUR",
+  "tags": []
+}
