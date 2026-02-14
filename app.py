@@ -12,8 +12,7 @@ st.set_page_config(
 )
 
 # n8n Webhook Configuration
-N8N_WEBHOOK_URL = "http://localhost:5678/webhook-test/Madison-framework"
-# For production, replace with: https://your-instance.app.n8n.cloud/webhook/Madison-framework
+N8N_WEBHOOK_URL = "http://localhost:5678/webhook/Madison-framework"
 
 # Header
 st.title("📊 Madison Framework")
@@ -51,10 +50,140 @@ with st.sidebar:
     4. Export results as needed
     """)
 
-# Main content area
-tab1, tab2, tab3 = st.tabs(["📤 Upload Data", "📊 Analysis", "ℹ️ Help"])
+# Main content area - Analysis first (home), Upload Data second
+tab1, tab2, tab3 = st.tabs(["📊 Analysis", "📤 Upload Data", "ℹ️ Help"])
 
 with tab1:
+    st.header("Competitive Intelligence Analysis")
+    
+    if 'analysis_complete' not in st.session_state:
+        st.info("👈 Upload data in the 'Upload Data' tab to see analysis")
+    else:
+        data = st.session_state.get('data', {})
+        
+        # Handle uploaded CSV (convert to expected format)
+        if 'uploaded_df' in st.session_state:
+            df = st.session_state['uploaded_df']
+            data = {
+                "brands_analyzed": len(df),
+                "success_rate": 100,
+                "failed_analyses": 0,
+                "tone_distribution": df['tone'].value_counts().to_dict() if 'tone' in df.columns else {},
+                "recommendations": [],
+                "sample_brands": [
+                    {
+                        "name": row.get('brand_name', row.get('name', 'Unknown')),
+                        "tone": str(row.get('tone', 'N/A')),
+                        "positioning": str(row.get('positioning', 'N/A')),
+                        "target_audience": str(row.get('target_audience', 'N/A')),
+                        "value_props": str(row.get('value_propositions', row.get('value_props', 'N/A'))).split(',') if isinstance(row.get('value_propositions', row.get('value_props')), str) else row.get('value_props', [])
+                    }
+                    for _, row in df.head(5).iterrows()
+                ]
+            }
+        
+        # Executive Summary
+        st.subheader("📋 Executive Summary")
+        col1, col2, col3 = st.columns(3)
+        
+        with col1:
+            st.metric("Brands Analyzed", data.get('brands_analyzed', 0))
+        with col2:
+            st.metric("Success Rate", f"{data.get('success_rate', 0)}%")
+        with col3:
+            st.metric("Failed Analyses", data.get('failed_analyses', 0))
+        
+        st.divider()
+        
+        # Recommendations
+        st.subheader("💡 Strategic Recommendations")
+        recommendations = data.get('recommendations', [])
+        if recommendations:
+            for rec in recommendations:
+                with st.container():
+                    st.markdown(f"**🎯 {rec['type']}**")
+                    st.info(rec['detail'])
+        else:
+            st.info("No recommendations available for this dataset.")
+        
+        st.divider()
+        
+        # Tone Distribution
+        st.subheader("📊 Market Tone Distribution")
+        tone_data = data.get('tone_distribution', {})
+        
+        if tone_data:
+            # Create DataFrame for visualization
+            tone_df = pd.DataFrame([
+                {"Tone": tone.title(), "Count": count, "Percentage": f"{round(count/sum(tone_data.values())*100)}%"}
+                for tone, count in sorted(tone_data.items(), key=lambda x: x[1], reverse=True)
+            ])
+            
+            # Display as table
+            st.dataframe(tone_df, use_container_width=True, hide_index=True)
+            
+            # Bar chart
+            st.bar_chart(tone_df.set_index('Tone')['Count'])
+            
+            # Insight
+            dominant_tone = max(tone_data, key=tone_data.get)
+            dominant_pct = round(tone_data[dominant_tone]/sum(tone_data.values())*100)
+            st.success(f"**Key Insight:** '{dominant_tone.title()}' tone dominates the market at {dominant_pct}%. Consider differentiation with alternative tones.")
+        else:
+            st.info("No tone distribution data available.")
+        
+        st.divider()
+        
+        # Sample Brand Profiles
+        st.subheader("🏢 Sample Brand Profiles")
+        sample_brands = data.get('sample_brands', [])
+        
+        if sample_brands:
+            for brand in sample_brands[:5]:
+                brand_name = brand.get('name', 'Unknown')
+                brand_tone = brand.get('tone', 'N/A')
+                with st.expander(f"**{brand_name}** - {str(brand_tone).title()} Tone"):
+                    st.markdown(f"**📍 Positioning:** {brand.get('positioning', 'N/A')}")
+                    st.markdown(f"**👥 Target Audience:** {brand.get('target_audience', 'N/A')}")
+                    value_props = brand.get('value_props', [])
+                    if value_props:
+                        st.markdown(f"**💎 Key Value Propositions:**")
+                        for vp in value_props if isinstance(value_props, list) else [value_props]:
+                            st.markdown(f"- {vp}")
+        else:
+            st.info("No brand profiles available.")
+        
+        st.divider()
+        
+        # Export options
+        st.subheader("📥 Export Results")
+        col1, col2 = st.columns(2)
+        
+        with col1:
+            json_str = json.dumps(data, indent=2)
+            st.download_button(
+                label="💾 Download JSON",
+                data=json_str,
+                file_name=f"madison_analysis_{datetime.now().strftime('%Y%m%d')}.json",
+                mime="application/json"
+            )
+        
+        with col2:
+            if tone_data:
+                tone_df = pd.DataFrame([
+                    {"Tone": tone.title(), "Count": count}
+                    for tone, count in tone_data.items()
+                ])
+                csv = tone_df.to_csv(index=False)
+                st.download_button(
+                    label="💾 Download CSV",
+                    data=csv,
+                    file_name=f"madison_tone_distribution_{datetime.now().strftime('%Y%m%d')}.csv",
+                    mime="text/csv",
+                    key="download_csv"
+                )
+
+with tab2:
     st.header("Upload Your Data")
     
     # Input options
@@ -211,136 +340,6 @@ with tab1:
                     st.rerun()
             except json.JSONDecodeError as e:
                 st.error(f"❌ Invalid JSON: {str(e)}")
-
-with tab2:
-    st.header("Competitive Intelligence Analysis")
-    
-    if 'analysis_complete' not in st.session_state:
-        st.info("👈 Upload data in the 'Upload Data' tab to see analysis")
-    else:
-        data = st.session_state.get('data', {})
-        
-        # Handle uploaded CSV (convert to expected format)
-        if 'uploaded_df' in st.session_state:
-            df = st.session_state['uploaded_df']
-            data = {
-                "brands_analyzed": len(df),
-                "success_rate": 100,
-                "failed_analyses": 0,
-                "tone_distribution": df['tone'].value_counts().to_dict() if 'tone' in df.columns else {},
-                "recommendations": [],
-                "sample_brands": [
-                    {
-                        "name": row.get('brand_name', row.get('name', 'Unknown')),
-                        "tone": str(row.get('tone', 'N/A')),
-                        "positioning": str(row.get('positioning', 'N/A')),
-                        "target_audience": str(row.get('target_audience', 'N/A')),
-                        "value_props": str(row.get('value_propositions', row.get('value_props', 'N/A'))).split(',') if isinstance(row.get('value_propositions', row.get('value_props')), str) else row.get('value_props', [])
-                    }
-                    for _, row in df.head(5).iterrows()
-                ]
-            }
-        
-        # Executive Summary
-        st.subheader("📋 Executive Summary")
-        col1, col2, col3 = st.columns(3)
-        
-        with col1:
-            st.metric("Brands Analyzed", data.get('brands_analyzed', 0))
-        with col2:
-            st.metric("Success Rate", f"{data.get('success_rate', 0)}%")
-        with col3:
-            st.metric("Failed Analyses", data.get('failed_analyses', 0))
-        
-        st.divider()
-        
-        # Recommendations
-        st.subheader("💡 Strategic Recommendations")
-        recommendations = data.get('recommendations', [])
-        if recommendations:
-            for rec in recommendations:
-                with st.container():
-                    st.markdown(f"**🎯 {rec['type']}**")
-                    st.info(rec['detail'])
-        else:
-            st.info("No recommendations available for this dataset.")
-        
-        st.divider()
-        
-        # Tone Distribution
-        st.subheader("📊 Market Tone Distribution")
-        tone_data = data.get('tone_distribution', {})
-        
-        if tone_data:
-            # Create DataFrame for visualization
-            tone_df = pd.DataFrame([
-                {"Tone": tone.title(), "Count": count, "Percentage": f"{round(count/sum(tone_data.values())*100)}%"}
-                for tone, count in sorted(tone_data.items(), key=lambda x: x[1], reverse=True)
-            ])
-            
-            # Display as table
-            st.dataframe(tone_df, use_container_width=True, hide_index=True)
-            
-            # Bar chart
-            st.bar_chart(tone_df.set_index('Tone')['Count'])
-            
-            # Insight
-            dominant_tone = max(tone_data, key=tone_data.get)
-            dominant_pct = round(tone_data[dominant_tone]/sum(tone_data.values())*100)
-            st.success(f"**Key Insight:** '{dominant_tone.title()}' tone dominates the market at {dominant_pct}%. Consider differentiation with alternative tones.")
-        else:
-            st.info("No tone distribution data available.")
-        
-        st.divider()
-        
-        # Sample Brand Profiles
-        st.subheader("🏢 Sample Brand Profiles")
-        sample_brands = data.get('sample_brands', [])
-        
-        if sample_brands:
-            for brand in sample_brands[:5]:
-                brand_name = brand.get('name', 'Unknown')
-                brand_tone = brand.get('tone', 'N/A')
-                with st.expander(f"**{brand_name}** - {str(brand_tone).title()} Tone"):
-                    st.markdown(f"**📍 Positioning:** {brand.get('positioning', 'N/A')}")
-                    st.markdown(f"**👥 Target Audience:** {brand.get('target_audience', 'N/A')}")
-                    value_props = brand.get('value_props', [])
-                    if value_props:
-                        st.markdown(f"**💎 Key Value Propositions:**")
-                        for vp in value_props if isinstance(value_props, list) else [value_props]:
-                            st.markdown(f"- {vp}")
-        else:
-            st.info("No brand profiles available.")
-        
-        st.divider()
-        
-        # Export options
-        st.subheader("📥 Export Results")
-        col1, col2 = st.columns(2)
-        
-        with col1:
-            json_str = json.dumps(data, indent=2)
-            st.download_button(
-                label="💾 Download JSON",
-                data=json_str,
-                file_name=f"madison_analysis_{datetime.now().strftime('%Y%m%d')}.json",
-                mime="application/json"
-            )
-        
-        with col2:
-            if tone_data:
-                tone_df = pd.DataFrame([
-                    {"Tone": tone.title(), "Count": count}
-                    for tone, count in tone_data.items()
-                ])
-                csv = tone_df.to_csv(index=False)
-                st.download_button(
-                    label="💾 Download CSV",
-                    data=csv,
-                    file_name=f"madison_tone_distribution_{datetime.now().strftime('%Y%m%d')}.csv",
-                    mime="text/csv",
-                    key="download_csv"
-                )
 
 with tab3:
     st.header("ℹ️ Help & Documentation")
